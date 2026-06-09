@@ -180,7 +180,6 @@ class Architecture(nn.Module):
         )
         self.token1=nn.Parameter(torch.randn(1, 1, d_model))
         self.token2=nn.Parameter(torch.randn(1, 1, d_model))
-        #self.token3=nn.Parameter(torch.randn(1, 1, d_model))
         self.proj=nn.Sequential(
             nn.Linear(d_model*1,
                       d_model)
@@ -194,12 +193,7 @@ class Architecture(nn.Module):
                       d_model), nn.Tanh(),
             nn.Linear(d_model, 2),
         )
-        #self.conv1d=CausalConv1d(d_model,d_model,6)
-        #self.gate=nn
-        #self.linear_conv=nn.Linear(self.p_k,d_model)
     def forward(self, q_embed_data, qa_embed_data, pid_embed_data,q_data,q_embed):
-        # target shape  bs, seqlen
-        #print(q_embed_data.shape)
         seqlen, batch_size = q_embed_data.size(1), q_embed_data.size(0)
 
         qa_pos_embed = qa_embed_data
@@ -208,14 +202,10 @@ class Architecture(nn.Module):
         y = qa_pos_embed
         seqlen, batch_size = y.size(1), y.size(0)
         x = q_pos_embed
-        #x_low,x_high,x=self.filter_layer(x)
-        #y_low,y_high,y=self.filter_layer(y)
         
         with torch.no_grad():
-            #other_mask=self.gene_patch_inside_mask(q_data)
             other_mask_=self.gene_patch_inside_mask(q_data,False)
-            #patch_concept_mask,patch_mask_=self.gene_patch_mask(q_data)
-            #other_mask_,mask_cl=self.gene_patch_time(20,seqlen,batch_size,q_data)
+
         
         patch_mask=self.gene_patch_mask2(q_embed_data,q_embed)
         #patch_mask=other_mask_.squeeze(1).float()
@@ -229,42 +219,23 @@ class Architecture(nn.Module):
         mask_cl_selected=mask_cl_selected&(mask_cl_selected_mask<15)
 
         ''''''
-        #patch_mask[:,:,0]=True
-        #mask_cl_selected[:,:,0]=True
-        #pl=self.patch_loss(patch_mask,patch_fit_mask,q_embed_data,q_data,patch_select_mask[:,-1,:],ps_mask.squeeze(1))
+
         patch_rep_concept=self.block5(1,y,y,y,other_mask=patch_mask.unsqueeze(1))
         patch_rep_concept_=self.block5_1(1,x,x,x,other_mask=patch_mask.unsqueeze(1))
-        #patch_rep_concept=self.block5_0(1,self.token.repeat(batch_size,seqlen,1),patch_rep_concept,patch_rep_concept,other_mask=patch_mask.unsqueeze(1))
-        #patch_rep_concept=self.block5_1(1,patch_rep_concept,patch_rep_concept,patch_rep_concept,other_mask=patch_mask.unsqueeze(1))
-        #patch_rep_concept=self.block5_1(1,patch_rep_concept,patch_rep_concept,patch_rep_concept,other_mask=patch_mask.unsqueeze(1))
+
         per_rep=patch_rep_concept+patch_rep_concept_
         per_rep_=self.con(patch_rep_concept)
-        #per_rep=torch.concat((self.token3.repeat(batch_size,1,1),per_rep),dim=1)
-        #mask_cl_selected=torch.concat((torch.ones(batch_size,mask_cl_selected.shape[1],1).to(device)==1,mask_cl_selected),dim=2)
-        #mask_cl_selected=torch.concat((torch.ones(batch_size,1,mask_cl_selected.shape[2]).to(device)==1,mask_cl_selected),dim=1).contiguous()
-        #gate= torch.sigmoid(self.con(per_rep))*per_rep
+
         cl_loss=self.cl_loss2(per_rep_,mask_cl_selected[:,-1,:],q_data)
-        #cl_loss=0. # for eval
-        #x_p = self.block7(mask=1, query=x, key=x,values=x, apply_pos=False, pdiff=pid_embed_data)
+
 
         patch_rep=((per_rep_.unsqueeze(1))*(mask_cl_selected.float().unsqueeze(-1))).sum(-2)/mask_cl_selected.sum(-1).clamp_min(1).unsqueeze(-1)
         patch_rep=self.block6(1,self.token1.repeat(batch_size,seqlen,1),self.token2.repeat(batch_size,seqlen,1),per_rep+patch_rep,other_mask=mask_cl_selected.unsqueeze(1))
-        #patch_rep=self.block6(1,x,per_rep+patch_rep,per_rep+patch_rep,other_mask=mask_cl_selected.unsqueeze(1))
-        #patch_rep=self.conv1d(per_rep+patch_rep)
-        #patch_rep=patch_rep[:,1:]
-        #pl=self.patch_loss(patch_mask,patch_fit_mask,q_embed_data,q_data,patch_select_mask[:,-1,:],ps_mask.squeeze(1))
-        #patch_rep
-        # high 
-        #rec_patch=self.con(torch.concat((patch_os,patch_rep),dim=-1))
 
-        #other_mask =(torch.tril(torch.ones((1, 1, seqlen, seqlen)),0) == 1).to(device)*(~other_mask_)
-        #patch_rep=self.block6(1,self.token1.repeat(batch_size,seqlen,1),self.token2.repeat(batch_size,seqlen,1),x,other_mask=mask_cl_selected.unsqueeze(1))
-        #high_pass = x - patch_rep  # [batch, seq_len, hidden]
         x = x + self.proj(patch_rep)
         y = y + self.proj1(patch_rep)
 
-        #hidden_states = self.out_dropout(sequence_emb_fft)
-        #x = self.LayerNorm(hidden_states + x)
+
 
         # encoder
         for block in self.blocks_1:  # encode qas, 对0～t-1时刻前的qa信息进行编码
@@ -280,13 +251,9 @@ class Architecture(nn.Module):
                 # mask=0，不能看到当前的response, 在Knowledge Retrever的value全为0，因此，实现了第一题只有question信息，无qa信息的目的
                 # print(x[0,0,:])
                 flag_first = True
-        #attn=torch.stack(attn_list,dim=1)
-        #x_=x_+(self.p**2)*patch_rep_
-        #x_=self.Ln(x_)
-        #rec_patch=self.con(torch.concat((x_,patch_rep),dim=-1))
+
         sim_loss=self.sim_loss(patch_mask,other_mask_.squeeze(1),qa_embed_data.detach(),mask_sim)
-        #sim_loss=0.
-        #rec_patch=patch_rep
+
         pl=cl_loss+sim_loss
         return x,pl
     
@@ -305,10 +272,6 @@ class Architecture(nn.Module):
         else:
             mask=torch.tril(mask) # bs,seq
 
-        #start_=torch.concat([torch.zeros(bs,1).to(device),start[:,:-1]],dim=-1)
-        #start=torch.min(start,start_)
-        #mask_ind=torch.arange(seqlen)[None,None,:].to(device)
-        #other_mask=(mask_ind>=start.unsqueeze(-1))&(mask_ind<end.unsqueeze(-1))
         mask=mask.unsqueeze(1)
         return mask
     
@@ -328,16 +291,10 @@ class Architecture(nn.Module):
         mask=torch.tril(mask).float()
         start=mask.argmax(dim=-1)
         end=seqlen-torch.argmax(torch.flip(mask,[-1]),dim=-1) # bs,seq
-        #zp_mask=start==end
-        #start[zp_mask]=(start[zp_mask]-1).clamp_min(0)
-        #start_=torch.concat([torch.zeros(bs,1).to(device),start[:,:-1]],dim=-1)
-        #start=torch.min(start,start_)
         mask_ind=torch.arange(seqlen)[None,None,:].to(device)
         other_mask=(mask_ind>=start.unsqueeze(-1))&(mask_ind<end.unsqueeze(-1))
 
         patch_mask=seqlen-torch.argmax(torch.flip(other_mask.float(),[-2]),dim=-2)-1
-        #patch_mask=(q_data[:,:-3]!=q_data[:,3:])&(q_data[:,:-3]!=q_data[:,2:-1])&(q_data[:,:-3]!=q_data[:,1:-2])
-        #patch_mask=torch.concat((patch_mask,(torch.ones(bs,3)==1).to(device)),dim=-1)
         temp=(torch.zeros(bs,seqlen)==1).to(device)
         temp[torch.arange(bs).repeat_interleave(seqlen,0),patch_mask.view(-1)]=True
         patch_mask=temp[:,None,None,:].repeat(1,1,seqlen,1)
@@ -358,7 +315,6 @@ class Architecture(nn.Module):
 
     def compute_simple_patch_representation(self,qa_embed_data,patch_mask):
         return (qa_embed_data.unsqueeze(1)*patch_mask.unsqueeze(-1)).sum(-2,keepdim=True)/(patch_mask.sum(-1)[:,:,None,None].clamp(1))
-    # mask is could be a patch
 
     def sim_loss(self,patch_mask,concept_patch_mask,qa_embed_data,mask_sim):
         #mean_qa_split=self.compute_simple_patch_representation(qa_embed_data,patch_mask) 
@@ -415,89 +371,31 @@ class Architecture(nn.Module):
         loss=info_nce(patch_rep,patch_rep[pindex],patch_rep[nindex.view(-1)].reshape(-1,neg_num,d_model),temperature=0.05)[~only_mask]
 
         
-        return loss.mean()
-    
-    def patch_loss(self,patch_mask,concept_patch_mask,qa_embed_data,q_data,mask_cl,mask_sim):
-        '''
-        bs,seqlen=q_data.shape[0],q_data.shape[1]
-        mean_qa_split=self.compute_simple_patch_representation(qa_embed_data,patch_mask) #bs,seq,1,dim
-        mean_qa_concept=self.compute_simple_patch_representation(qa_embed_data,concept_patch_mask)
-        #mean_qa2=(qa_embed_data.unsqueeze(1)*q_select_mask.unsqueeze(-1)).sum(-2,keepdim=True)/(q_select_mask.sum(-1)[:,:,None,None].clamp(1)) #bs,seq,1,dim
-        #mean_qa=qa_embed_data.unsqueeze(-2)
-        sim_loss=1-torch.cosine_similarity(mean_qa_split,mean_qa_concept.detach(),dim=-1) #bs,seq,seq
-        #sim_loss=(sim_loss*patch_mask).sum(-1)/(patch_mask.sum(-1).clamp(1)) #bs,seq
-        #sim_loss=((q_select_mask.float()-patch_mask)**2).sum(-1)
-        #sim_loss=torch.cosine_similarity(mean_qa,qa_embed_data,dim=-1)+1 #bs,seq
-        sim_loss=sim_loss[mask_sim].sum()
-        # mask bs,seq
-        patch_label=torch.arange(bs).unsqueeze(1).repeat(1,seqlen).to(device)
-        labels=patch_label[patch_select_mask]
-        ys=mean_qa[patch_select_mask].squeeze(-2)
-        # patch_select_mask is to large
-        shuffle=torch.randperm(labels.shape[0])
-        labels=labels[shuffle].contiguous()
-        ys=ys[shuffle].contiguous()
-        step=128
-        loss_=0
-        for i in range((labels.shape[0]-10)//step+1):
-            loss,count=same_class_contrast_loss(labels[i*step:(i+1)*step],ys[i*step:(i+1)*step],device)
-            loss_+=loss.sum()'''
-        
-        #return sim_loss
-        pass
-        
-
-    def mask_computer(self,patch_params):
-        
-        pass
+        return loss.mean()  
 
     def offset_computer(self,patch_info):
         bs,seqlen=patch_info.shape[0],patch_info.shape[1]
-        #info=self.patch_info_mlp(patch_info) #bs,seq,seq,1
-        #start=info[:,:,0].unsqueeze(-1)
-        #end=info[:,:,1].unsqueeze(-1)
-        #indices=torch.arange(seqlen)[None,None,:].repeat(bs,seqlen,1).to(device)
-        #start_logits=torch.sigmoid(indices-start)
-        #start_em=gumbel_sigmoid(start_logits,hard=True)
-        #end_logits=torch.sigmoid(end-indices)
-        #end_em=gumbel_sigmoid(end_logits)
-        #em=torch.concat([info,1-info],-1)
-        #em=gumbel_sigmoid(info/1,hard=True)
         em=torch.nn.functional.gumbel_softmax(patch_info,hard=True,dim=-1)[:,:,:,1]
         em=torch.tril(em,0)
-        #em=torch.tril(torch.sigmoid(info[:,:,:,0]),0)
         return em
-
-    def get_embed(q_list):
-        pass
 
     def select_list(self,q_data):
         bs,seqlen=q_data.shape[0],q_data.shape[1]
         sm=(q_data.unsqueeze(-1)!=0)&(q_data.unsqueeze(-2)!=0)
         mask=((q_data[:,:,None]==q_data[:,None,:])&sm).int()
         mask=torch.tril(mask,-1)
-        #q_last=torch.arange(seqlen).unsqueeze(0).repeat(bs,1)
+
         q_last2=seqlen-torch.argmax(torch.flip(mask.float(),[-1]),dim=-1)-1
 
-        #indice=torch.arange(bs).unsqueeze(-1).repeat(1,seqlen)
-        attention_mask=torch.eye(seqlen).unsqueeze(0).repeat(bs,1,1).to(device)*sm
-        #attention_mask[indice,q_last]=1
-        attention_mask.scatter_(-1,q_last2.unsqueeze(-1),-1)
-        #attention_mask[:,-1,:]=0
-        #attention_mask=attention_mask==1
-        #attention_mask=torch.tril(attention_mask.unsqueeze(-2).repeat(1,seqlen,1),-1)
 
-        #indice=torch.arange(bs).repeat_interleave(200).to(device)
-        #attention_mask2=attention_mask[indice,q_last]
+        attention_mask=torch.eye(seqlen).unsqueeze(0).repeat(bs,1,1).to(device)*sm
+
+        attention_mask.scatter_(-1,q_last2.unsqueeze(-1),-1)
+
         output=torch.cumsum(attention_mask,dim=-2)
         output=torch.concat([torch.zeros(bs,1,seqlen).to(device),output[:,:-1,:]],dim=-2).contiguous()
         output=torch.tril(output,-1)==1
-        
-        #attention_mask=torch.zeros(bs,seqlen).to(device)
-        #indices=torch.arange(bs).unsqueeze(-1).repeat(1,seqlen)
-        #attention_mask[indices,patch_mask]=1
-        #attention_mask=attention_mask==1
-        #attention_mask=torch.tril(attention_mask.unsqueeze(-2).repeat(1,seqlen,1),-1)
+
         return output
 
 class TransformerLayer(nn.Module):
@@ -675,15 +573,7 @@ class MultiHeadAttention(nn.Module):
                 scores = attention(q, k, v, self.d_k,
                             mask, self.dropout, zero_pad, gammas,pdiff,False)
             else:
-            #     if self.apply_posemb==1:
-            #         gammas_=(torch.arange(seqlen)[None,None,:,None]-torch.arange(seqlen)[None,None,None,:]).clamp(0)
-                
-            #         gammas=(get_slopes_power_of_2(self.h)[None,:,None,None]*gammas_).to(device)
-            #     elif self.apply_posemb==2:
-            #         gammas_=(torch.sum(mask.float(),dim=-1,keepdim=True)-torch.cumsum(mask.float(),dim=-1)).clamp(0).long().to(self.gammas.device)
-                
-            #         gammas=(get_slopes_power_of_2(self.h)[None,:,None,None].to(device)*gammas_.to(device))
-                
+
                 if (self.apply_posemb==6) and self.emb_type.endswith('learnable'):
                     gammas_scores_ =torch.sigmoid( (torch.matmul(q, k.transpose(-2, -1))*torch.nn.functional.softplus(self.sc_p)/(math.sqrt(self.d_k))))
                     gammas_scores_ = gammas_scores_.masked_fill(mask == 0, 0)
@@ -711,29 +601,7 @@ class MultiHeadAttention(nn.Module):
                     gc=gammas_init.gather(-1,gammas_)
                     gammas=gc
 
-                # elif self.apply_posemb==9:
-                #     gammas_scores = torch.sigmoid(torch.matmul(q, k.transpose(-2, -1))*torch.nn.functional.softplus(self.sc_p)/(math.sqrt(self.d_k))+self.bias)
-                    
-                #     #gammas_scores = gammas_scores.masked_fill(mask == 0, 0)
-                #     effect = pad_chomp((gammas_scores).detach(),3,1,1)
-                #     effect,_=torch.max(effect,dim=-1)
-                #     #review_effect=1-effect
-                #     #effect=(effect-2).clamp_min(0)
-                #     review_effect=1/effect
-                #     #print(gammas_scores[0,0,:9,:9])
-                #     #print((review_effect*self.p**2)[0,0,:9,:9])
-                #     #gammas_scores=torch.sigmoid(gammas_scores+(review_effect))
-                #     gammas_scores=gammas_scores+review_effect
-                #     gammas_scores = gammas_scores.masked_fill(mask == 0, 0)
-                #     gammas_scores=torch.sum(gammas_scores,dim=-1,keepdim=True)-torch.cumsum(gammas_scores,dim=-1)
-                #     gammas_=gammas_scores.masked_fill(mask == 0, 0)
-                #     #bb=self.bias    
-                #     #print(gammas_scores[0,0,:20,:20])
-                    
-                #     #gammas=(m(self.bias2)*gammas_).to(device)
-                #     gammas = get_slopes_power_of_2(self.h)[None,:,None,None].to(device)*gammas_
 
-                #print(get_slopes_power_of_2(self.h))
                 scores = attention(q, k, v, self.d_k,
                                 mask, self.dropout, zero_pad, gammas, pdiff,True)
 
@@ -751,53 +619,7 @@ class MultiHeadAttention(nn.Module):
             pad_zero = torch.zeros(bs, 1, dim).to(device)
             scores = torch.cat([pad_zero, scores[:, 0:-1, :]], dim=1) # 所有v后置一位
         return scores
-
-def save_tensor_limited(save_dir: str, tensor: torch.Tensor, max_save_num: int = 30, pref: str = 'base') -> bool:
-    """
-    按顺序保存tensor为pth文件，最多保存max_save_num次（默认30次），超过则终止
     
-    参数：
-        save_dir: 保存目录（不存在则自动创建）
-        tensor: 要保存的torch.Tensor
-        max_save_num: 最大保存次数，默认30
-    
-    返回：
-        bool: 保存成功返回True，达到上限返回False
-    """
-    # 1. 创建保存目录（不存在则创建）
-    os.makedirs(save_dir, exist_ok=True)
-    
-    # 2. 遍历目录下的pth文件，提取数字序号（处理"1.pth"、"10.pth"等命名）
-    existing_pths = []
-    # 匹配以数字开头、.pth结尾的文件名（正则：提取纯数字部分）
-    pattern = re.compile(r"^(\d+)\.pth$")
-    
-    for file_name in os.listdir(save_dir):
-        # 只处理.pth文件
-        if file_name.endswith(".pth"):
-            match = pattern.match(file_name)
-            if match:  # 仅匹配数字命名的pth文件，忽略其他命名（如test.pth）
-                seq_num = int(match.group(1))
-                existing_pths.append(seq_num)
-    
-    # 3. 计算当前已保存次数和下一个要保存的序号
-    if not existing_pths:  # 目录为空，首次保存
-        next_seq = 1
-    else:  # 取最大序号+1（即使序号不连续，也按最大的续存）
-        next_seq = max(existing_pths) + 1
-    
-    # 4. 判断是否超过最大保存次数
-    if (max_save_num>0) and (next_seq > max_save_num):
-        print(f"⚠️ 已达到最大保存次数（{max_save_num}次），终止保存")
-        return False
-    
-    # 5. 拼接保存路径，保存tensor
-    save_path = os.path.join(save_dir,f"{next_seq}.pth")
-    torch.save(tensor, save_path)
-    print(f"✅ 成功保存第{next_seq}个tensor到：{save_path}")
-    
-    return True
-
 def pad_chomp(x,times,step,value=0):
     list=[]
     for i in range(times):
@@ -856,13 +678,7 @@ def attention(q, k, v, d_k, mask, dropout, zero_pad, gamma=None, pdiff=None,need
         scores = scores - gamma
     scores.masked_fill_(mask == 0, -1e32)
     scores = F.softmax(scores, dim=-1)  # BS,8,seqlen,seqlen
-    # print(f"before zero pad scores: {scores.shape}")
-    # print(zero_pad)
 
-    # if zero_pad==True:
-    #     res=save_tensor_limited("/home/q23301274/qjq/pykt/draw_review/ltkt_attention/long/",scores,-1,'short')
-    #     if not res:
-    #         aaa=1
 
     if zero_pad:
         pad_zero = torch.zeros(bs, head, 1, seqlen).to(device)
