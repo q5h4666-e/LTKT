@@ -155,7 +155,7 @@ class Architecture(nn.Module):
         if model_type in {'ltkt'}:
             self.blocks_1 = nn.ModuleList([
                 TransformerLayer(d_model=d_model, d_feature=d_model // n_heads,
-                                 d_ff=d_ff, dropout=dropout, n_heads=n_heads, kq_same=kq_same, emb_type=emb_type,apply_posemb=6)
+                                 d_ff=d_ff, dropout=dropout, n_heads=n_heads, kq_same=kq_same, emb_type=emb_type,apply_posemb=6) #apply_posemb=6 采用论文里提出的距离计算
                 for _ in range(n_blocks)
             ])
             self.blocks_2 = nn.ModuleList([
@@ -207,14 +207,14 @@ class Architecture(nn.Module):
             other_mask_=self.gene_patch_inside_mask(q_data,False)
 
         
-        patch_mask=self.gene_patch_mask2(q_embed_data,q_embed)
+        patch_mask=self.gene_patch_mask2(q_embed_data,q_embed) #给子序列选择合适的交互
         #patch_mask=other_mask_.squeeze(1).float()
         #find which patch will be compute,we set the last one q
         selected_mask=patch_mask.sum(-1)>0 #取最少为4的
         mask_sim=(other_mask_.squeeze(1).sum(-1)>0)&(q_data>0)
-        mask_cl=self.select_list(q_data) #不包括当前的信息
-        mask_cl_selected=(mask_cl*selected_mask.unsqueeze(-2).float())==1
-        #只取15个最近的
+        mask_cl=self.select_list(q_data)
+        mask_cl_selected=(mask_cl*selected_mask.unsqueeze(-2).float())==1  #选择用哪些子序列，不包括当前信息
+        #当作外推时只取15个最近的
         mask_cl_selected_mask=torch.sum(mask_cl_selected,-1,keepdim=True)-torch.cumsum(mask_cl_selected,-1)
         mask_cl_selected=mask_cl_selected&(mask_cl_selected_mask<15)
 
@@ -224,16 +224,15 @@ class Architecture(nn.Module):
         patch_rep_concept_=self.block5_1(1,x,x,x,other_mask=patch_mask.unsqueeze(1))
 
         per_rep=patch_rep_concept+patch_rep_concept_
-        per_rep_=self.con(patch_rep_concept)
+        per_rep_=self.con(patch_rep_concept) 
 
         cl_loss=self.cl_loss2(per_rep_,mask_cl_selected[:,-1,:],q_data)
 
 
         patch_rep=((per_rep_.unsqueeze(1))*(mask_cl_selected.float().unsqueeze(-1))).sum(-2)/mask_cl_selected.sum(-1).clamp_min(1).unsqueeze(-1)
-        patch_rep=self.block6(1,self.token1.repeat(batch_size,seqlen,1),self.token2.repeat(batch_size,seqlen,1),per_rep+patch_rep,other_mask=mask_cl_selected.unsqueeze(1))
-
-        x = x + self.proj(patch_rep)
-        y = y + self.proj1(patch_rep)
+        patch_rep=self.block6(1,self.token1.repeat(batch_size,seqlen,1),self.token2.repeat(batch_size,seqlen,1),per_rep+patch_rep,other_mask=mask_cl_selected.unsqueeze(1)) # 更简单的实现，训得更好
+        x = x + self.proj(patch_rep) #融合，融合后的x包括了历史交互信息，不包括当前信息。
+        y = y + self.proj1(patch_rep) #融合
 
 
 
